@@ -27,6 +27,8 @@ class Settings:
     # Секрет для тестів через /docs (заголовок X-Admin-Token). Порожньо = вимкнено
     ADMIN_TOKEN: str = os.getenv("ADMIN_TOKEN", "")
     AI_RATE_LIMIT_PER_MIN: int = int(os.getenv("AI_RATE_LIMIT_PER_MIN", "15"))
+    # Денний ліміт запитів на одного користувача (0 = без ліміту). Захист бюджету ШІ.
+    AI_DAILY_LIMIT_PER_USER: int = int(os.getenv("AI_DAILY_LIMIT_PER_USER", "150"))
 
 
 settings = Settings()

@@ -6,6 +6,7 @@ import Universities from './screens/Universities.jsx'
 import UniversityCard from './screens/UniversityCard.jsx'
 import Quiz from './screens/Quiz.jsx'
 import Result from './screens/Result.jsx'
+import Chat from './screens/Chat.jsx'
 import { haptic, inTelegram, tg } from './tg.js'
 
 const START = { screen: 'home', country: null, city: null, uni: null, match: null, from: null }
@@ -38,13 +39,17 @@ export default function App() {
     })
   }, [])
 
-  // Кнопка «Назад» Telegram
+  // Кнопка «Назад» Telegram (з легкою вібрацією)
   useEffect(() => {
     try {
       if (nav.screen === 'home') tg.BackButton.hide()
       else tg.BackButton.show()
-      tg.BackButton.onClick(back)
-      return () => tg.BackButton.offClick(back)
+      const handler = () => {
+        haptic.tap()
+        back()
+      }
+      tg.BackButton.onClick(handler)
+      return () => tg.BackButton.offClick(handler)
     } catch (e) {
       return undefined
     }
@@ -60,6 +65,7 @@ export default function App() {
       <Home
         onPick={(country) => go({ screen: 'cities', country })}
         onQuiz={() => go({ screen: 'quiz' })}
+        onChat={() => go({ screen: 'chat' })}
       />
     )
   } else if (nav.screen === 'cities') {
@@ -70,12 +76,14 @@ export default function App() {
     content = <Quiz onDone={(match) => go({ screen: 'result', match })} />
   } else if (nav.screen === 'result') {
     content = <Result data={nav.match} onOpen={(uni) => go({ screen: 'uni', uni, from: 'result' })} />
+  } else if (nav.screen === 'chat') {
+    content = <Chat />
   } else {
     content = <UniversityCard uni={nav.uni} />
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 pt-4 pb-12 overflow-x-hidden">
+    <div className="app-shell max-w-md mx-auto px-4 overflow-x-hidden">
       {!inTelegram() && nav.screen !== 'home' && (
         <button
           onClick={() => {

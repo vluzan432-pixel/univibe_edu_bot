@@ -1,4 +1,4 @@
-"""Захист ШІ-ендпоінтів: перевірка підпису Telegram initData + ліміт запитів."""
+"""Захист ШІ-ендпоінтів: перевірка підпису Telegram initData + ліміти запитів."""
 
 import hashlib
 import hmac
@@ -16,6 +16,7 @@ _init_data_header = APIKeyHeader(name="X-Telegram-Init-Data", auto_error=False)
 _admin_header = APIKeyHeader(name="X-Admin-Token", auto_error=False)
 
 _hits: dict[int, deque] = defaultdict(deque)
+_daily: dict[int, list] = {}  # user_id -> [дата, лічильник]; скидається при рестарті, це нормально
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age: int = 86400) -> dict | None:
@@ -45,13 +46,37 @@ def validate_init_data(init_data: str, bot_token: str, max_age: int = 86400) -> 
     return user if user else {"id": 0}
 
 
+def _gc(now: float, today: str) -> None:
+    """Не даємо словникам рости безкінечно на довгоживучому інстансі."""
+    if len(_hits) > 5000:
+        for uid in [u for u, q in _hits.items() if not q or now - q[-1] > 60]:
+            del _hits[uid]
+    if len(_daily) > 5000:
+        for uid in [u for u, rec in _daily.items() if rec[0] != today]:
+            del _daily[uid]
+
+
 def _rate_limit(user_id: int) -> None:
     now = time.time()
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    _gc(now, today)
+
     q = _hits[user_id]
     while q and now - q[0] > 60:
         q.popleft()
     if len(q) >= settings.AI_RATE_LIMIT_PER_MIN:
         raise HTTPException(status_code=429, detail="Занадто багато запитів, зачекай хвилинку")
+
+    limit = settings.AI_DAILY_LIMIT_PER_USER
+    if limit > 0:
+        rec = _daily.get(user_id)
+        if not rec or rec[0] != today:
+            rec = [today, 0]
+            _daily[user_id] = rec
+        if rec[1] >= limit:
+            raise HTTPException(status_code=429, detail="На сьогодні ліміт запитів вичерпано. Повертайся завтра 🐾")
+        rec[1] += 1
+
     q.append(now)
 
 

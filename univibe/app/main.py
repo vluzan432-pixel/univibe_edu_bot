@@ -4,11 +4,12 @@ from pathlib import Path
 
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import router as api_router
-from .bot import bot, dp
+from .bot import bot, dp, setup_bot_ui
 from .config import settings
 from .db import SessionLocal, engine, init_db
 from .seed import seed_if_needed
@@ -17,7 +18,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("univibe")
 
 WEBHOOK_PATH = "/webhook"
-DIST_DIR = Path("webapp/dist")  # сюди на етапі 3 потрапить збірка React
+DIST_DIR = Path("webapp/dist")  # збірка React (її робить Render у buildCommand)
 
 
 @asynccontextmanager
@@ -33,13 +34,17 @@ async def lifespan(app: FastAPI):
 
     if settings.BASE_URL and settings.BOT_TOKEN:
         url = f"{settings.BASE_URL}{WEBHOOK_PATH}"
-        await bot.set_webhook(
-            url=url,
-            secret_token=settings.WEBHOOK_SECRET or None,
-            drop_pending_updates=True,
-            allowed_updates=dp.resolve_used_update_types(),
-        )
-        log.info("Webhook set: %s", url)
+        try:
+            await bot.set_webhook(
+                url=url,
+                secret_token=settings.WEBHOOK_SECRET or None,
+                drop_pending_updates=True,
+                allowed_updates=dp.resolve_used_update_types(),
+            )
+            log.info("Webhook set: %s", url)
+        except Exception:
+            log.exception("Не вдалося встановити webhook")
+        await setup_bot_ui()
     else:
         log.warning("BASE_URL або BOT_TOKEN не задані, webhook не встановлено")
     yield
@@ -49,7 +54,24 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="UniVibe", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=800)
 app.include_router(api_router)
+
+_NO_CACHE_PREFIXES = ("/api", "/docs", "/openapi", "/redoc", "/health", "/webhook")
+
+
+@app.middleware("http")
+async def cache_headers(request: Request, call_next):
+    """Файли у /assets мають хеш у назві, тож кешуємо їх назавжди.
+    index.html завжди перевіряємо заново, інакше Telegram показує стару версію після деплою."""
+    response = await call_next(request)
+    if request.method == "GET" and response.status_code == 200 and "cache-control" not in response.headers:
+        path = request.url.path
+        if path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif not path.startswith(_NO_CACHE_PREFIXES):
+            response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])

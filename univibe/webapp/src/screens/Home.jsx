@@ -5,7 +5,7 @@ import { api } from '../api.js'
 import { useFetch } from '../hooks.js'
 import { haptic, userName } from '../tg.js'
 
-export default function Home({ onPick, onQuiz }) {
+export default function Home({ onPick, onQuiz, onChat }) {
   const { data, loading, error, retry } = useFetch(() => api.countries(), [])
 
   return (
@@ -24,7 +24,7 @@ export default function Home({ onPick, onQuiz }) {
           haptic.tap()
           onQuiz()
         }}
-        className="w-full bg-tg-button text-tg-buttonText rounded-2xl px-4 py-4 mb-4 flex items-center gap-3"
+        className="w-full bg-tg-button text-tg-buttonText rounded-2xl px-4 py-4 mb-3 flex items-center gap-3"
       >
         <span className="text-3xl">✨</span>
         <span className="flex-1">
@@ -32,6 +32,22 @@ export default function Home({ onPick, onQuiz }) {
           <span className="block text-[13px] opacity-80">Відповідай на 4 питання, а Котя обере топ-3</span>
         </span>
         <span className="text-xl">›</span>
+      </motion.button>
+
+      <motion.button
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.06 }}
+        whileTap={{ scale: 0.97 }}
+        onClick={() => {
+          haptic.tap()
+          onChat()
+        }}
+        className="w-full bg-tg-secondary text-tg-text rounded-2xl px-4 py-3.5 mb-4 flex items-center gap-3"
+      >
+        <span className="text-2xl">💬</span>
+        <span className="flex-1 text-[15px] font-semibold">Запитати Котю про вступ</span>
+        <span className="text-xl text-tg-hint">›</span>
       </motion.button>
 
       {error && <ErrorBox message={error.message} onRetry={retry} />}

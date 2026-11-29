@@ -3,13 +3,17 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { api } from '../api.js'
 import { haptic } from '../tg.js'
 
-const SUGGESTIONS = ['Які тут найсильніші напрями?', 'Чи складно вступити?', 'Чи є гранти чи стипендії?']
+const SUGGESTIONS_UNI = ['Які тут найсильніші напрями?', 'Чи складно вступити?', 'Чи є гранти чи стипендії?']
+const SUGGESTIONS_FREE = ['Як обрати спеціальність?', 'З чого почати вступ за кордон?', 'Як готуватися до НМТ?']
 
+/** Чат із Котею. Якщо передано uni, розмова в контексті закладу, інакше вільна розмова про вступ. */
 export default function ChatBox({ uni, onBusy, onFlash }) {
+  const free = !uni
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const endRef = useRef(null)
+  const inputRef = useRef(null)
 
   useEffect(() => {
     if (messages.length > 0 && endRef.current) {
@@ -30,27 +34,38 @@ export default function ChatBox({ uni, onBusy, onFlash }) {
     setSending(true)
     onBusy(true)
     try {
-      const res = await api.uniChat(uni.id, msg, history)
+      const res = free ? await api.chat(msg, history) : await api.uniChat(uni.id, msg, history)
       setMessages((m) => [...m, { role: 'assistant', content: res.reply }])
       haptic.success()
       onFlash(res.mood)
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', content: e.message, error: true }])
-      haptic.error()
+      // ліміт запитів: м'яке попередження замість «помилки»
+      if (e.status === 429) haptic.warning()
+      else haptic.error()
     } finally {
       setSending(false)
       onBusy(false)
     }
   }
 
+  // Коли відкривається клавіатура, піднімаємо поле вводу, щоб його не перекривало
+  function onFocus() {
+    setTimeout(() => inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300)
+  }
+
+  const suggestions = free ? SUGGESTIONS_FREE : SUGGESTIONS_UNI
+
   return (
-    <div className="mt-6">
-      <div className="text-[15px] font-bold text-tg-text mb-2.5">💬 Спитай Котю про цей заклад</div>
+    <div className={free ? '' : 'mt-6'}>
+      <div className="text-[15px] font-bold text-tg-text mb-2.5">
+        {free ? '💬 Запитай Котю про вступ' : '💬 Спитай Котю про цей заклад'}
+      </div>
 
       <div className="bg-tg-secondary rounded-2xl p-3">
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2 mb-3">
-            {SUGGESTIONS.map((s) => (
+            {suggestions.map((s) => (
               <button
                 key={s}
                 onClick={() => send(s)}
@@ -95,8 +110,10 @@ export default function ChatBox({ uni, onBusy, onFlash }) {
 
         <div className="flex items-center gap-2 mt-3">
           <input
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={onFocus}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
@@ -104,6 +121,7 @@ export default function ChatBox({ uni, onBusy, onFlash }) {
               }
             }}
             maxLength={500}
+            enterKeyHint="send"
             placeholder="Напиши питання…"
             className="flex-1 min-w-0 bg-tg-bg text-tg-text rounded-2xl px-4 py-3 text-[16px] outline-none"
           />
