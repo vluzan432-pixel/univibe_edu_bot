@@ -46,3 +46,40 @@ export function Row({ index = 0, onClick, children, className = '' }) {
     </motion.button>
   )
 }
+
+export function PrimaryButton({ onClick, disabled, children, className = '' }) {
+  return (
+    <motion.button
+      whileTap={disabled ? undefined : { scale: 0.97 }}
+      disabled={disabled}
+      onClick={() => {
+        if (disabled) return
+        haptic.tap()
+        onClick()
+      }}
+      className={`w-full text-center bg-tg-button text-tg-buttonText rounded-2xl py-3.5 text-[16px] font-semibold ${
+        disabled ? 'opacity-50' : ''
+      } ${className}`}
+    >
+      {children}
+    </motion.button>
+  )
+}
+
+/** Варіант відповіді (вибраний підсвічується) */
+export function Pill({ selected, onClick, children, className = '' }) {
+  return (
+    <motion.button
+      whileTap={{ scale: 0.96 }}
+      onClick={() => {
+        haptic.select()
+        onClick()
+      }}
+      className={`rounded-2xl px-4 py-3 text-[15px] font-medium ${
+        selected ? 'bg-tg-button text-tg-buttonText' : 'bg-tg-secondary text-tg-text'
+      } ${className}`}
+    >
+      {children}
+    </motion.button>
+  )
+}

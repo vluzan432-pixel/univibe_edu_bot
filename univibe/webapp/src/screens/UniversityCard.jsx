@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import KotyaHeader from '../components/KotyaHeader.jsx'
+import ChatBox from '../components/ChatBox.jsx'
 import { Skeleton } from '../components/Common.jsx'
 import { api } from '../api.js'
 import { haptic, openLink } from '../tg.js'
@@ -43,18 +44,27 @@ export default function UniversityCard({ uni }) {
   const { data: questions } = useFetch(() => api.questions(), [])
   const [open, setOpen] = useState({})
   const [answers, setAnswers] = useState({})
-  const [justDone, setJustDone] = useState(false)
+  const [flash, setFlash] = useState(null)
+  const [chatBusy, setChatBusy] = useState(false)
   const timer = useRef(null)
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  const anyLoading = Object.values(answers).some((a) => a.status === 'loading')
-  const mood = anyLoading ? 'thinking' : justDone ? 'happy' : 'idle'
-  const text = anyLoading
+  function flashMood(m) {
+    setFlash(m === 'idle' ? 'happy' : m)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setFlash(null), 2600)
+  }
+
+  const busy = chatBusy || Object.values(answers).some((a) => a.status === 'loading')
+  const mood = busy ? 'thinking' : flash || 'idle'
+  const text = busy
     ? 'Хмм, зараз підкажу…'
-    : justDone
-      ? 'Готово! Мур 🐾'
-      : 'Тицьни на питання, яке тебе цікавить.'
+    : flash === 'tip'
+      ? 'Ось що я думаю 💡'
+      : flash
+        ? 'Готово! Мур 🐾'
+        : 'Тицьни на питання або напиши мені внизу.'
 
   async function load(key) {
     setAnswers((a) => ({ ...a, [key]: { status: 'loading' } }))
@@ -62,9 +72,7 @@ export default function UniversityCard({ uni }) {
       const res = await api.ask(uni.id, key)
       setAnswers((a) => ({ ...a, [key]: { status: 'done', text: res.answer, disclaimer: res.disclaimer } }))
       haptic.success()
-      setJustDone(true)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(() => setJustDone(false), 2600)
+      flashMood('happy')
     } catch (e) {
       setAnswers((a) => ({ ...a, [key]: { status: 'error', error: e.message } }))
       haptic.error()
@@ -145,6 +153,8 @@ export default function UniversityCard({ uni }) {
           )
         })}
       </div>
+
+      <ChatBox uni={uni} onBusy={setChatBusy} onFlash={flashMood} />
     </div>
   )
 }

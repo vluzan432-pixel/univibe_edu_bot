@@ -39,6 +39,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ question_key: questionKey }),
     }),
+  match: (payload) =>
+    request('/api/match', { method: 'POST', body: JSON.stringify(payload) }),
+  uniChat: (universityId, message, history = []) =>
+    request(`/api/universities/${universityId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ message, history }),
+    }),
   chat: (message, history = []) =>
     request('/api/kotya/chat', {
       method: 'POST',

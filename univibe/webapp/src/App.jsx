@@ -4,9 +4,11 @@ import Home from './screens/Home.jsx'
 import Cities from './screens/Cities.jsx'
 import Universities from './screens/Universities.jsx'
 import UniversityCard from './screens/UniversityCard.jsx'
+import Quiz from './screens/Quiz.jsx'
+import Result from './screens/Result.jsx'
 import { haptic, inTelegram, tg } from './tg.js'
 
-const START = { screen: 'home', country: null, city: null, uni: null }
+const START = { screen: 'home', country: null, city: null, uni: null, match: null, from: null }
 
 const variants = {
   enter: (d) => ({ x: d * 40, opacity: 0 }),
@@ -26,10 +28,13 @@ export default function App() {
   const back = useCallback(() => {
     setDir(-1)
     setNav((n) => {
-      if (n.screen === 'uni') return { ...n, screen: 'unis', uni: null }
+      if (n.screen === 'uni') {
+        return n.from === 'result'
+          ? { ...n, screen: 'result', uni: null, from: null }
+          : { ...n, screen: 'unis', uni: null, from: null }
+      }
       if (n.screen === 'unis') return { ...n, screen: 'cities', city: null }
-      if (n.screen === 'cities') return START
-      return n
+      return n.screen === 'home' ? n : START
     })
   }, [])
 
@@ -51,11 +56,20 @@ export default function App() {
 
   let content = null
   if (nav.screen === 'home') {
-    content = <Home onPick={(country) => go({ screen: 'cities', country })} />
+    content = (
+      <Home
+        onPick={(country) => go({ screen: 'cities', country })}
+        onQuiz={() => go({ screen: 'quiz' })}
+      />
+    )
   } else if (nav.screen === 'cities') {
     content = <Cities country={nav.country} onPick={(city) => go({ screen: 'unis', city })} />
   } else if (nav.screen === 'unis') {
-    content = <Universities city={nav.city} onPick={(uni) => go({ screen: 'uni', uni })} />
+    content = <Universities city={nav.city} onPick={(uni) => go({ screen: 'uni', uni, from: 'unis' })} />
+  } else if (nav.screen === 'quiz') {
+    content = <Quiz onDone={(match) => go({ screen: 'result', match })} />
+  } else if (nav.screen === 'result') {
+    content = <Result data={nav.match} onOpen={(uni) => go({ screen: 'uni', uni, from: 'result' })} />
   } else {
     content = <UniversityCard uni={nav.uni} />
   }
