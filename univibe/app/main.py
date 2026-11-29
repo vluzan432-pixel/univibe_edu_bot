@@ -1,0 +1,81 @@
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from aiogram.types import Update
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from .bot import bot, dp
+from .config import settings
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("univibe")
+
+WEBHOOK_PATH = "/webhook"
+DIST_DIR = Path("webapp/dist")  # сюди на етапі 3 потрапить збірка React
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.BASE_URL and settings.BOT_TOKEN:
+        url = f"{settings.BASE_URL}{WEBHOOK_PATH}"
+        await bot.set_webhook(
+            url=url,
+            secret_token=settings.WEBHOOK_SECRET or None,
+            drop_pending_updates=True,
+            allowed_updates=dp.resolve_used_update_types(),
+        )
+        log.info("Webhook set: %s", url)
+    else:
+        log.warning("BASE_URL або BOT_TOKEN не задані, webhook не встановлено")
+    yield
+    # Webhook НЕ видаляємо при зупинці: Render часто перезапускає інстанс
+    await bot.session.close()
+
+
+app = FastAPI(title="UniVibe", lifespan=lifespan)
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
+async def health():
+    return {"status": "ok"}
+
+
+@app.post(WEBHOOK_PATH)
+async def telegram_webhook(
+    request: Request,
+    x_telegram_bot_api_secret_token: str | None = Header(default=None),
+):
+    if settings.WEBHOOK_SECRET and x_telegram_bot_api_secret_token != settings.WEBHOOK_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    update = Update.model_validate(await request.json(), context={"bot": bot})
+    await dp.feed_update(bot, update)
+    return {"ok": True}
+
+
+# --- Mini App ---
+if DIST_DIR.exists():
+    app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="webapp")
+else:
+    PLACEHOLDER = """<!doctype html>
+<html lang="uk"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>UniVibe</title>
+<style>
+  body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;
+       background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#000);text-align:center}
+</style></head>
+<body><div><div style="font-size:64px">🐱</div><h2 id="t">UniVibe</h2><p>Скоро тут буде магія</p></div>
+<script>
+  const tg = window.Telegram.WebApp; tg.ready(); tg.expand();
+  const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (u) document.getElementById('t').textContent = 'Привіт, ' + u.first_name + '!';
+</script></body></html>"""
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index():
+        return PLACEHOLDER
