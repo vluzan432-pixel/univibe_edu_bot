@@ -1,14 +1,24 @@
 # UniVibe
 Telegram Mini App для пошуку коледжів і університетів з ШІ-маскотом Котя.
 
-## Етап 1: запуск
-1. Створи бота в @BotFather, збережи токен.
-2. Залий проєкт на GitHub (файл .env не заливати).
-3. Render: New -> Blueprint -> обери репозиторій. Задай BOT_TOKEN і WEBHOOK_SECRET
-   (WEBHOOK_SECRET: лише літери, цифри, _ і -).
-4. cron-job.org: GET https://<твій-сервіс>.onrender.com/health кожні 10 хвилин.
+## Етапи
+1. Скелет, webhook, /health, деплой (готово)
+2. База даних + ШІ-сервіс Коті (цей архів)
 
-## Локальний запуск (за бажанням)
-    pip install -r requirements.txt
-    cp .env.example .env   # заповни BOT_TOKEN
-    uvicorn app.main:app --reload
+## Змінні середовища (Render -> Environment)
+| Змінна | Призначення |
+|---|---|
+| BOT_TOKEN | токен від @BotFather |
+| WEBHOOK_SECRET | літери, цифри, _ і - |
+| DATABASE_URL | рядок підключення Neon/Supabase (PostgreSQL) |
+| AI_PROVIDER | gemini / openai / anthropic |
+| AI_API_KEY | ключ ШІ-провайдера |
+| AI_MODEL | необов'язково, інакше модель за замовчуванням |
+| ADMIN_TOKEN | твій секрет для тестів у /docs |
+
+## API (див. /docs)
+- GET /api/countries, /api/cities?country_id=, /api/universities?city_id=&q=, /api/questions
+- POST /api/universities/{id}/ask  {"question_key": "cost"}  (потрібна авторизація)
+- POST /api/kotya/chat  {"message": "..."}  (потрібна авторизація)
+
+Авторизація: заголовок X-Telegram-Init-Data (з Mini App) або X-Admin-Token (для тестів).

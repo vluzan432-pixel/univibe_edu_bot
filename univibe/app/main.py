@@ -7,8 +7,11 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from .api import router as api_router
 from .bot import bot, dp
 from .config import settings
+from .db import SessionLocal, engine, init_db
+from .seed import seed_if_needed
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("univibe")
@@ -19,6 +22,15 @@ DIST_DIR = Path("webapp/dist")  # сюди на етапі 3 потрапить 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # База: створюємо таблиці й наповнюємо стартовими даними
+    try:
+        await init_db()
+        async with SessionLocal() as session:
+            await seed_if_needed(session)
+        log.info("База готова")
+    except Exception:
+        log.exception("Помилка ініціалізації бази")
+
     if settings.BASE_URL and settings.BOT_TOKEN:
         url = f"{settings.BASE_URL}{WEBHOOK_PATH}"
         await bot.set_webhook(
@@ -33,9 +45,11 @@ async def lifespan(app: FastAPI):
     yield
     # Webhook НЕ видаляємо при зупинці: Render часто перезапускає інстанс
     await bot.session.close()
+    await engine.dispose()
 
 
 app = FastAPI(title="UniVibe", lifespan=lifespan)
+app.include_router(api_router)
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])
@@ -55,7 +69,7 @@ async def telegram_webhook(
     return {"ok": True}
 
 
-# --- Mini App ---
+# --- Mini App (має бути ПІСЛЯ всіх API-маршрутів) ---
 if DIST_DIR.exists():
     app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="webapp")
 else:

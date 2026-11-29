@@ -1,0 +1,70 @@
+"""Захист ШІ-ендпоінтів: перевірка підпису Telegram initData + ліміт запитів."""
+
+import hashlib
+import hmac
+import json
+import time
+from collections import defaultdict, deque
+from urllib.parse import parse_qsl
+
+from fastapi import HTTPException, Security
+from fastapi.security import APIKeyHeader
+
+from .config import settings
+
+_init_data_header = APIKeyHeader(name="X-Telegram-Init-Data", auto_error=False)
+_admin_header = APIKeyHeader(name="X-Admin-Token", auto_error=False)
+
+_hits: dict[int, deque] = defaultdict(deque)
+
+
+def validate_init_data(init_data: str, bot_token: str, max_age: int = 86400) -> dict | None:
+    """Перевіряє підпис initData з Telegram WebApp. Повертає дані користувача або None."""
+    if not init_data or not bot_token:
+        return None
+    try:
+        pairs = dict(parse_qsl(init_data, keep_blank_values=True))
+    except ValueError:
+        return None
+    received_hash = pairs.pop("hash", None)
+    if not received_hash:
+        return None
+
+    check_string = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    calculated = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(calculated, received_hash):
+        return None
+
+    try:
+        if time.time() - int(pairs.get("auth_date", "0")) > max_age:
+            return None
+        user = json.loads(pairs["user"]) if "user" in pairs else {}
+    except (ValueError, KeyError):
+        return None
+    return user if user else {"id": 0}
+
+
+def _rate_limit(user_id: int) -> None:
+    now = time.time()
+    q = _hits[user_id]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= settings.AI_RATE_LIMIT_PER_MIN:
+        raise HTTPException(status_code=429, detail="Занадто багато запитів, зачекай хвилинку")
+    q.append(now)
+
+
+async def require_user(
+    init_data: str | None = Security(_init_data_header),
+    admin_token: str | None = Security(_admin_header),
+) -> dict:
+    user: dict | None = None
+    if settings.ADMIN_TOKEN and admin_token and hmac.compare_digest(admin_token, settings.ADMIN_TOKEN):
+        user = {"id": -1, "first_name": "Admin"}
+    elif init_data:
+        user = validate_init_data(init_data, settings.BOT_TOKEN)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Потрібна авторизація через Telegram")
+    _rate_limit(int(user.get("id", 0)))
+    return user
