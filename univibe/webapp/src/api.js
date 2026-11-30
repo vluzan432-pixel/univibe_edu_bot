@@ -4,16 +4,17 @@ import { tg } from './tg.js'
 const adminToken = new URLSearchParams(window.location.search).get('admin')
 
 const GET_TIMEOUT = 45000 // холодний старт безкоштовного Render може тривати до ~50 с
-const POST_TIMEOUT = 75000 // ШІ може відповідати довго, бекенд сам пробує кілька разів
+const WRITE_TIMEOUT = 75000 // ШІ може відповідати довго, бекенд сам пробує кілька моделей
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function request(path, options = {}, canRetry = (options.method || 'GET') === 'GET') {
+async function request(path, options = {}, canRetry = !options.method || options.method === 'GET') {
   const headers = { 'Content-Type': 'application/json' }
   if (tg.initData) headers['X-Telegram-Init-Data'] = tg.initData
   if (adminToken) headers['X-Admin-Token'] = adminToken
 
+  const isRead = !options.method || options.method === 'GET'
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), options.method === 'POST' ? POST_TIMEOUT : GET_TIMEOUT)
+  const timeout = setTimeout(() => controller.abort(), isRead ? GET_TIMEOUT : WRITE_TIMEOUT)
 
   let response
   try {
@@ -45,25 +46,38 @@ async function request(path, options = {}, canRetry = (options.method || 'GET') 
   return response.json()
 }
 
+const json = (method, body) => ({ method, body: JSON.stringify(body) })
+
 export const api = {
+  config: () => request('/api/config'),
   countries: () => request('/api/countries'),
   cities: (countryId) => request(`/api/cities?country_id=${countryId}`),
   universities: (cityId) => request(`/api/universities?city_id=${cityId}`),
+  searchUniversities: (q) => request(`/api/universities?q=${encodeURIComponent(q)}`),
+  university: (id) => request(`/api/universities/${id}`),
   questions: () => request('/api/questions'),
-  ask: (universityId, questionKey) =>
-    request(`/api/universities/${universityId}/ask`, {
-      method: 'POST',
-      body: JSON.stringify({ question_key: questionKey }),
-    }),
-  match: (payload) => request('/api/match', { method: 'POST', body: JSON.stringify(payload) }),
+  deadlines: () => request('/api/deadlines'),
+
+  ask: (universityId, questionKey) => request(`/api/universities/${universityId}/ask`, json('POST', { question_key: questionKey })),
+  report: (universityId, questionKey, comment = '') =>
+    request(`/api/universities/${universityId}/report`, json('POST', { question_key: questionKey, comment })),
+  match: (payload) => request('/api/match', json('POST', payload)),
   uniChat: (universityId, message, history = []) =>
-    request(`/api/universities/${universityId}/chat`, {
-      method: 'POST',
-      body: JSON.stringify({ message, history }),
-    }),
-  chat: (message, history = []) =>
-    request('/api/kotya/chat', {
-      method: 'POST',
-      body: JSON.stringify({ message, history }),
-    }),
+    request(`/api/universities/${universityId}/chat`, json('POST', { message, history })),
+  chat: (message, history = []) => request('/api/kotya/chat', json('POST', { message, history })),
+
+  compare: (ids) => request('/api/compare', json('POST', { ids })),
+  checklist: (countryId) => request(`/api/checklist?country_id=${countryId}`),
+
+  me: () => request('/api/me', { method: 'POST' }),
+  setNotify: (enabled) => request('/api/me/notify', json('PUT', { enabled })),
+  forgetProfile: () => request('/api/me/profile', { method: 'DELETE' }),
+  favorites: () => request('/api/favorites'),
+  addFavorite: (id) => request(`/api/favorites/${id}`, { method: 'PUT' }),
+  removeFavorite: (id) => request(`/api/favorites/${id}`, { method: 'DELETE' }),
+
+  /** Аналітика: надсилаємо й не чекаємо, помилки ігноруємо */
+  track: (name, meta = '') => {
+    request('/api/events', json('POST', { name, meta })).catch(() => {})
+  },
 }

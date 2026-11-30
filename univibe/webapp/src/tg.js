@@ -59,3 +59,46 @@ export function openLink(url) {
     window.open(url, '_blank')
   }
 }
+
+/** Параметр startapp з посилання (t.me/бот/застосунок?startapp=uni_5). У браузері для тестів: ?start=uni_5 */
+export function startParam() {
+  return WebApp.initDataUnsafe?.start_param || new URLSearchParams(window.location.search).get('start') || ''
+}
+
+/** Посилання на Mini App з параметром. config приходить з /api/config */
+export function appLink(config, param) {
+  if (!config?.bot_username) return null
+  const base = config.app_short_name
+    ? `https://t.me/${config.bot_username}/${config.app_short_name}`
+    : `https://t.me/${config.bot_username}`
+  return `${base}?startapp=${encodeURIComponent(param)}`
+}
+
+/** Відкриває стандартне вікно Telegram «Поділитися» */
+export function shareLink(url, text) {
+  const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+  try {
+    WebApp.openTelegramLink(share)
+  } catch (e) {
+    window.open(share, '_blank')
+  }
+}
+
+/** Безпечний localStorage (у деяких вебв'ю він недоступний) */
+export const store = {
+  get(key, fallback) {
+    try {
+      const raw = window.localStorage.getItem(key)
+      return raw === null ? fallback : JSON.parse(raw)
+    } catch (e) {
+      return fallback
+    }
+  },
+  set(key, value) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value))
+    } catch (e) {
+      // пам'ять недоступна, не критично
+    }
+  },
+}

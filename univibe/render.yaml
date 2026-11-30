@@ -21,3 +21,9 @@ services:
         sync: false
       - key: ADMIN_TOKEN
         sync: false
+      - key: AI_CHAIN
+        sync: false
+      - key: APP_SHORT_NAME
+        sync: false
+      - key: ADMIN_TG_ID
+        sync: false

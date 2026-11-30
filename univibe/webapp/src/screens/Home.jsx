@@ -3,10 +3,20 @@ import KotyaHeader from '../components/KotyaHeader.jsx'
 import { ErrorBox, Row, Skeleton } from '../components/Common.jsx'
 import { api } from '../api.js'
 import { useFetch } from '../hooks.js'
+import { useMe } from '../store.jsx'
 import { haptic, userName } from '../tg.js'
 
-export default function Home({ onPick, onQuiz, onChat }) {
+const TOOLS = [
+  { screen: 'search', emoji: '🔍', label: 'Пошук' },
+  { screen: 'favs', emoji: '⭐', label: 'Шортліст' },
+  { screen: 'deadlines', emoji: '📅', label: 'Дедлайни' },
+  { screen: 'checklist', emoji: '✅', label: 'Чекліст вступу' },
+]
+
+export default function Home({ onPick, onQuiz, onNav }) {
   const { data, loading, error, retry } = useFetch(() => api.countries(), [])
+  const { me } = useMe()
+  const favCount = me?.favorites?.length || 0
 
   return (
     <div>
@@ -22,6 +32,7 @@ export default function Home({ onPick, onQuiz, onChat }) {
         whileTap={{ scale: 0.97 }}
         onClick={() => {
           haptic.tap()
+          api.track('quiz_start')
           onQuiz()
         }}
         className="w-full bg-tg-button text-tg-buttonText rounded-2xl px-4 py-4 mb-3 flex items-center gap-3"
@@ -41,14 +52,30 @@ export default function Home({ onPick, onQuiz, onChat }) {
         whileTap={{ scale: 0.97 }}
         onClick={() => {
           haptic.tap()
-          onChat()
+          onNav('chat')
         }}
-        className="w-full bg-tg-secondary text-tg-text rounded-2xl px-4 py-3.5 mb-4 flex items-center gap-3"
+        className="w-full bg-tg-secondary text-tg-text rounded-2xl px-4 py-3.5 mb-3 flex items-center gap-3"
       >
         <span className="text-2xl">💬</span>
         <span className="flex-1 text-[15px] font-semibold">Запитати Котю про вступ</span>
         <span className="text-xl text-tg-hint">›</span>
       </motion.button>
+
+      <div className="grid grid-cols-2 gap-3 mb-5">
+        {TOOLS.map((t, i) => (
+          <Row key={t.screen} index={i + 2} onClick={() => onNav(t.screen)} className="px-3 py-3.5 flex items-center gap-2.5">
+            <span className="text-2xl">{t.emoji}</span>
+            <span className="flex-1 text-[14px] font-semibold text-tg-text leading-tight">{t.label}</span>
+            {t.screen === 'favs' && favCount > 0 && (
+              <span className="text-[12px] font-bold bg-tg-button text-tg-buttonText rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
+                {favCount}
+              </span>
+            )}
+          </Row>
+        ))}
+      </div>
+
+      <div className="text-[13px] font-semibold text-tg-hint mb-2.5">Або обери країну</div>
 
       {error && <ErrorBox message={error.message} onRetry={retry} />}
 
@@ -69,6 +96,18 @@ export default function Home({ onPick, onQuiz, onChat }) {
             </Row>
           ))}
         </div>
+      )}
+
+      {me && (
+        <button
+          onClick={() => {
+            haptic.tap()
+            onNav('settings')
+          }}
+          className="block mx-auto mt-6 text-[13px] text-tg-hint"
+        >
+          ⚙️ Налаштування
+        </button>
       )}
     </div>
   )

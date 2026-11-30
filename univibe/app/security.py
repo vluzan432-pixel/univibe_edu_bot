@@ -1,4 +1,4 @@
-"""Захист ШІ-ендпоінтів: перевірка підпису Telegram initData + ліміти запитів."""
+"""Захист ендпоінтів: перевірка підпису Telegram initData, ліміти запитів, доступ адміна."""
 
 import hashlib
 import hmac
@@ -7,7 +7,7 @@ import time
 from collections import defaultdict, deque
 from urllib.parse import parse_qsl
 
-from fastapi import HTTPException, Security
+from fastapi import HTTPException, Query, Security
 from fastapi.security import APIKeyHeader
 
 from .config import settings
@@ -80,10 +80,7 @@ def _rate_limit(user_id: int) -> None:
     q.append(now)
 
 
-async def require_user(
-    init_data: str | None = Security(_init_data_header),
-    admin_token: str | None = Security(_admin_header),
-) -> dict:
+def _auth(init_data: str | None, admin_token: str | None) -> dict:
     user: dict | None = None
     if settings.ADMIN_TOKEN and admin_token and hmac.compare_digest(admin_token, settings.ADMIN_TOKEN):
         user = {"id": -1, "first_name": "Admin"}
@@ -91,5 +88,32 @@ async def require_user(
         user = validate_init_data(init_data, settings.BOT_TOKEN)
     if user is None:
         raise HTTPException(status_code=401, detail="Потрібна авторизація через Telegram")
+    return user
+
+
+async def require_user(
+    init_data: str | None = Security(_init_data_header),
+    admin_token: str | None = Security(_admin_header),
+) -> dict:
+    """Для ендпоінтів, що викликають ШІ: авторизація + ліміти запитів."""
+    user = _auth(init_data, admin_token)
     _rate_limit(int(user.get("id", 0)))
     return user
+
+
+async def require_user_light(
+    init_data: str | None = Security(_init_data_header),
+    admin_token: str | None = Security(_admin_header),
+) -> dict:
+    """Для звичайних ендпоінтів (шортліст, профіль, скарги): лише авторизація, без ШІ-лімітів."""
+    return _auth(init_data, admin_token)
+
+
+async def require_admin(
+    x_admin_token: str | None = Security(_admin_header),
+    token: str | None = Query(default=None),
+) -> None:
+    """Адмінка: заголовок X-Admin-Token або ?token= (щоб відкривати в браузері й викликати з cron)."""
+    supplied = x_admin_token or token
+    if not settings.ADMIN_TOKEN or not supplied or not hmac.compare_digest(supplied, settings.ADMIN_TOKEN):
+        raise HTTPException(status_code=403, detail="Forbidden")

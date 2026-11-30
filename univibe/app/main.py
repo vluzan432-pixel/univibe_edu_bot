@@ -8,6 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from .admin import router as admin_router
 from .api import router as api_router
 from .bot import bot, dp, setup_bot_ui
 from .config import settings
@@ -45,6 +46,11 @@ async def lifespan(app: FastAPI):
         except Exception:
             log.exception("Не вдалося встановити webhook")
         await setup_bot_ui()
+        if not settings.BOT_USERNAME:
+            try:
+                settings.BOT_USERNAME = (await bot.get_me()).username or ""
+            except Exception:
+                log.exception("Не вдалося отримати нікнейм бота")
     else:
         log.warning("BASE_URL або BOT_TOKEN не задані, webhook не встановлено")
     yield
@@ -56,6 +62,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="UniVibe", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.include_router(api_router)
+app.include_router(admin_router)
 
 _NO_CACHE_PREFIXES = ("/api", "/docs", "/openapi", "/redoc", "/health", "/webhook")
 

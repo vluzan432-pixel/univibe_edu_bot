@@ -14,7 +14,9 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from .analytics import stats as collect_stats
 from .config import settings
+from .db import SessionLocal
 
 log = logging.getLogger("univibe.bot")
 
@@ -59,6 +61,33 @@ async def cmd_help(message: Message):
         "Усе це в застосунку, тисни кнопку нижче."
     )
     await message.answer(text, reply_markup=_open_markup())
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message: Message):
+    """Зведення для адміна (лише для ADMIN_TG_ID)."""
+    if not settings.ADMIN_TG_ID or not message.from_user or message.from_user.id != settings.ADMIN_TG_ID:
+        await fallback(message)
+        return
+    async with SessionLocal() as session:
+        s = await collect_stats(session)
+    u, f = s["users"], s["quiz_funnel_7d"]
+    top_q = ", ".join(f"{k} ({c})" for k, c in s["top_questions_30d"]) or "—"
+    top_u = "\n".join(f"• {x['name']} ({x['asks']})" for x in s["top_universities_30d"]) or "—"
+    rate = f"{int(f['finish_rate'] * 100)}%" if f["finish_rate"] is not None else "—"
+    text = (
+        "📊 <b>UniVibe</b>\n"
+        f"Користувачів: {u['total']} (нових за 7 днів: {u['new_7d']})\n"
+        f"Активних: {u['active_24h']} за добу, {u['active_7d']} за тиждень\n"
+        f"Нагадування увімкнено: {u['reminders_on']}\n"
+        f"У шортлістах: {s['favorites_total']}\n"
+        f"Анкета (7 днів): розпочато {f['started']}, завершено {f['finished']} ({rate})\n"
+        f"Помилок ШІ (7 днів): {s['ai_errors_7d']}\n"
+        f"Скарг без розгляду: {s['open_reports']}\n\n"
+        f"Популярні питання: {html.escape(top_q)}\n"
+        f"Топ закладів:\n{html.escape(top_u)}"
+    )
+    await message.answer(text)
 
 
 # Має бути ОСТАННІМ: ловить усе інше, що юзер напише в чат бота

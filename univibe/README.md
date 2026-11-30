@@ -28,3 +28,27 @@ Telegram Mini App для пошуку коледжів і університет
 - POST /api/kotya/chat  {"message": "..."}  (потрібна авторизація)
 
 Авторизація: заголовок X-Telegram-Init-Data (з Mini App) або X-Admin-Token (для тестів).
+
+
+## Етап 6: ланцюжок ШІ-моделей, шортліст, порівняння, чекліст, дедлайни, аналітика
+
+### Змінні середовища (нові)
+| Змінна | Що це |
+|---|---|
+| AI_CHAIN | Ланцюжок моделей: `gemini:gemini-3.5-flash-lite@15,gemini:gemini-3.1-flash-lite@15,gemini:gemma-4-31b-it@30`. `@N` це ліміт запитів за хвилину (необов'язково). Якщо порожньо, працює старе AI_MODEL |
+| GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY | Ключі по провайдерах (якщо не задані, береться AI_API_KEY для провайдера AI_PROVIDER) |
+| APP_SHORT_NAME | Коротка назва Mini App з @BotFather `/newapp`, для посилань «поділитися» |
+| BOT_USERNAME | Нікнейм бота (необов'язково, береться автоматично) |
+| ADMIN_TG_ID | Твій Telegram ID: дозволяє команду `/stats` у боті |
+| REPORTS_TO_REFRESH | Скільки різних людей мають поскаржитись, щоб відповідь згенерувалась заново (за замовчуванням 2) |
+
+### Адмінка (додай `?token=ТВІЙ_ADMIN_TOKEN` або заголовок `X-Admin-Token`)
+- `GET /api/admin/stats`: користувачі, активність, воронка анкети, топ питань і закладів
+- `GET /api/admin/reports`: скарги на відповіді
+- `GET /api/admin/ai/status`: стан ланцюжка моделей (хто на паузі через ліміт)
+- `POST /api/admin/ai/probe`: тестовий запит до кожної моделі (перевірка ключів і назв)
+- `POST /api/admin/ai/reset`: зняти всі паузи
+- `POST /api/admin/universities`: масовий імпорт закладів (JSON-масив)
+- `POST /api/admin/deadlines`, `DELETE /api/admin/deadlines/{id}`: дедлайни вступної кампанії
+- `GET /api/admin/cron/remind`: розсилка нагадувань (cron раз на день)
+- `GET /api/admin/cron/warm`: прогрів кешу відповідей (cron кожні 10 хв, поки `remaining` не стане 0)
